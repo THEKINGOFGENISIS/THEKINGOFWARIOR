@@ -1,0 +1,1553 @@
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local RunService = game:GetService("RunService")
+local ContentProvider = game:GetService("ContentProvider")
+
+local UO = UDim2.fromOffset
+local US = UDim2.fromScale
+local UD = UDim2.new
+local V2 = Vector2.new
+local RGB = Color3.fromRGB
+
+local AY = Enum.AutomaticSize.Y
+local AX = Enum.AutomaticSize.X
+local XC = Enum.TextXAlignment.Center
+local XL = Enum.TextXAlignment.Left
+local XR = Enum.TextXAlignment.Right
+local EQ = Enum.EasingStyle.Quint
+local ES = Enum.EasingStyle.Sine
+local TE = Enum.TextTruncate.AtEnd
+local LO = Enum.SortOrder.LayoutOrder
+local ASB = Enum.ApplyStrokeMode.Border
+
+local LP = Players.LocalPlayer
+local PG = LP:WaitForChild("PlayerGui")
+
+local LOGO_ID = "115422820355821"
+local LOGO_FALLBACK = {
+	"rbxthumb://type=Asset&id=" .. LOGO_ID .. "&w=420&h=420",
+	"rbxassetid://" .. LOGO_ID,
+	"https://www.roblox.com/asset/?id=" .. LOGO_ID,
+	"rbxthumb://type=Asset&id=" .. LOGO_ID .. "&w=150&h=150",
+}
+
+local C = {
+	bg = RGB(16, 3, 5),
+	white = Color3.new(1, 1, 1),
+	gold = RGB(225, 32, 42),
+	gold2 = RGB(125, 10, 16),
+	text = RGB(240, 226, 226),
+	icon = RGB(238, 214, 214),
+	mut = RGB(150, 104, 104),
+	togOn = RGB(205, 26, 36),
+	knobOn = RGB(255, 205, 205),
+	popup = RGB(22, 4, 6),
+}
+
+local FONT = Enum.Font.Montserrat
+local BOLD = Enum.Font.MontserratBold
+local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.Touch] = true }
+local MOVE = { [Enum.UserInputType.MouseMovement] = true, [Enum.UserInputType.Touch] = true }
+
+local conns = {}
+
+local function connect(signal, fn)
+	local c = signal:Connect(fn)
+	conns[#conns + 1] = c
+	return c
+end
+
+local function tw(o, t, p, style, dir)
+	TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), p):Play()
+end
+
+local function new(class, props, kids)
+	local o = Instance.new(class)
+	local parent = props.Parent
+	props.Parent = nil
+	for k, v in pairs(props) do o[k] = v end
+	for _, k in ipairs(kids or {}) do k.Parent = o end
+	o.Parent = parent
+	return o
+end
+
+local function corner(o, r)
+	return new("UICorner", { CornerRadius = r and UDim.new(0, r) or UDim.new(1, 0), Parent = o })
+end
+
+local function stroke(o, color, th, tr)
+	return new("UIStroke", { Color = color, Thickness = th, Transparency = tr or 0, ApplyStrokeMode = ASB, Parent = o })
+end
+
+local function text(p)
+	p.BackgroundTransparency = 1
+	p.Font = p.Font or FONT
+	p.TextColor3 = p.TextColor3 or C.text
+	p.TextSize = p.TextSize or 12
+	p.TextXAlignment = p.TextXAlignment or XL
+	return new("TextLabel", p)
+end
+
+local function getParent()
+	local ok, h = pcall(function() return gethui and gethui() end)
+	if ok and h then return h end
+	ok, h = pcall(function() return CoreGui end)
+	if ok and h then return h end
+	return PG
+end
+
+local function applyLogo(img)
+	task.spawn(function()
+		for _, id in ipairs(LOGO_FALLBACK) do
+			if not img.Parent then return end
+			img.Image = id
+			local ok, status = pcall(function()
+				ContentProvider:PreloadAsync({ img })
+				return ContentProvider:GetAssetFetchStatus(id)
+			end)
+			if ok and status == Enum.AssetFetchStatus.Success then return end
+		end
+		if img.Parent then img.Image = LOGO_FALLBACK[1] end
+	end)
+end
+
+local function makeDrag(handle, target, onTap, smooth, bounds)
+	local start
+	local orig
+	local moved
+	local gx = 0
+	local gy = 0
+	local active = false
+	local c0 = handle.InputBegan:Connect(function(i)
+		if PRESS[i.UserInputType] then
+			start = i.Position
+			orig = target.Position
+			moved = false
+			gx = orig.X.Offset
+			gy = orig.Y.Offset
+			i.Changed:Connect(function()
+				if i.UserInputState == Enum.UserInputState.End then
+					if onTap and not moved then onTap() end
+					start = nil
+				end
+			end)
+		end
+	end)
+	local c1 = UIS.InputChanged:Connect(function(i)
+		if start and MOVE[i.UserInputType] then
+			local d = i.Position - start
+			if not onTap or d.Magnitude > 6 then moved = true end
+			if moved then
+				gx = orig.X.Offset + d.X
+				gy = orig.Y.Offset + d.Y
+				if bounds then gx, gy = bounds(gx, gy) end
+				if smooth then
+					active = true
+				else
+					target.Position = UD(orig.X.Scale, gx, orig.Y.Scale, gy)
+				end
+			end
+		end
+	end)
+	local c2
+	if smooth then
+		c2 = RunService.Heartbeat:Connect(function(dt)
+			if not active then return end
+			local p = target.Position
+			local a = 1 - math.exp(-dt * 14)
+			local nx = p.X.Offset + (gx - p.X.Offset) * a
+			local ny = p.Y.Offset + (gy - p.Y.Offset) * a
+			if not start and math.abs(gx - nx) < 0.3 and math.abs(gy - ny) < 0.3 then
+				nx = gx
+				ny = gy
+				active = false
+			end
+			target.Position = UD(p.X.Scale, nx, p.Y.Scale, ny)
+		end)
+	end
+	return {
+		Disconnect = function()
+			c0:Disconnect()
+			c1:Disconnect()
+			if c2 then c2:Disconnect() end
+		end,
+	}
+end
+
+local function styleScroll(sf)
+	local last = 0
+	sf.ScrollBarThickness = 3
+	sf.ScrollBarImageColor3 = C.gold
+	sf.ScrollBarImageTransparency = 0.6
+	sf.ElasticBehavior = Enum.ElasticBehavior.Never
+	sf.VerticalScrollBarInset = Enum.ScrollBarInset.None
+	sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		last = last + 1
+		local me = last
+		tw(sf, 0.1, { ScrollBarImageTransparency = 0 })
+		task.delay(0.8, function()
+			if me == last then tw(sf, 0.35, { ScrollBarImageTransparency = 0.6 }) end
+		end)
+	end)
+end
+
+local ARGS = { M = 2, L = 2, H = 1, V = 1, C = 6, S = 4, A = 7, Z = 0 }
+
+local function tokenize(s)
+	local toks = {}
+	local i = 1
+	while i <= #s do
+		local c = s:sub(i, i)
+		if c:match("%a") then
+			toks[#toks + 1] = c
+			i = i + 1
+		else
+			local a, b = s:find("^%-?%d*%.?%d+", i)
+			if a then
+				toks[#toks + 1] = tonumber(s:sub(a, b))
+				i = b + 1
+			else
+				i = i + 1
+			end
+		end
+	end
+	return toks
+end
+
+local function sampleArc(x1, y1, r, fa, fs, x2, y2, out)
+	local dx = (x1 - x2) / 2
+	local dy = (y1 - y2) / 2
+	local lam = (dx * dx + dy * dy) / (r * r)
+	if lam > 1 then r = r * math.sqrt(lam) end
+	local den = r * r * dy * dy + r * r * dx * dx
+	if den == 0 then
+		out[#out + 1] = { x2, y2 }
+		return
+	end
+	local sign = (fa == fs) and -1 or 1
+	local num = r * r * r * r - r * r * dy * dy - r * r * dx * dx
+	local co = sign * math.sqrt(math.max(0, num / den))
+	local cxp = co * dy
+	local cyp = -co * dx
+	local cx = cxp + (x1 + x2) / 2
+	local cy = cyp + (y1 + y2) / 2
+	local t1 = math.atan2((dy - cyp) / r, (dx - cxp) / r)
+	local t2 = math.atan2((-dy - cyp) / r, (-dx - cxp) / r)
+	local d = t2 - t1
+	if fs == 0 and d > 0 then
+		d = d - 2 * math.pi
+	elseif fs == 1 and d < 0 then
+		d = d + 2 * math.pi
+	end
+	local n = math.max(3, math.ceil(math.abs(d) / (math.pi / 24)))
+	for i = 1, n do
+		local t = t1 + d * i / n
+		out[#out + 1] = { cx + r * math.cos(t), cy + r * math.sin(t) }
+	end
+end
+
+local function parsePath(str)
+	local toks = tokenize(str)
+	local subs = {}
+	local cur = nil
+	local i = 1
+	local cmd = nil
+	local x = 0
+	local y = 0
+	local sx = 0
+	local sy = 0
+	local lcx = nil
+	local lcy = nil
+	while i <= #toks do
+		if type(toks[i]) == "string" then
+			cmd = toks[i]
+			i = i + 1
+		end
+		local up = cmd:upper()
+		local rel = cmd ~= up
+		if up == "Z" then
+			if cur then subs[#subs + 1] = { pts = cur, closed = true } end
+			cur = nil
+			x = sx
+			y = sy
+			lcx = nil
+		else
+			local n = ARGS[up]
+			local a = {}
+			for k = 1, n do a[k] = toks[i + k - 1] end
+			i = i + n
+			if up == "M" then
+				if cur then subs[#subs + 1] = { pts = cur, closed = false } end
+				x = rel and x + a[1] or a[1]
+				y = rel and y + a[2] or a[2]
+				sx = x
+				sy = y
+				cur = { { x, y } }
+				cmd = rel and "l" or "L"
+				lcx = nil
+			elseif up == "L" then
+				x = rel and x + a[1] or a[1]
+				y = rel and y + a[2] or a[2]
+				cur = cur or { { x, y } }
+				cur[#cur + 1] = { x, y }
+				lcx = nil
+			elseif up == "H" then
+				x = rel and x + a[1] or a[1]
+				cur = cur or { { x, y } }
+				cur[#cur + 1] = { x, y }
+				lcx = nil
+			elseif up == "V" then
+				y = rel and y + a[1] or a[1]
+				cur = cur or { { x, y } }
+				cur[#cur + 1] = { x, y }
+				lcx = nil
+			elseif up == "C" or up == "S" then
+				local c1x
+				local c1y
+				local c2x
+				local c2y
+				local ex
+				local ey
+				if up == "C" then
+					c1x, c1y, c2x, c2y, ex, ey = a[1], a[2], a[3], a[4], a[5], a[6]
+					if rel then c1x, c1y, c2x, c2y, ex, ey = c1x + x, c1y + y, c2x + x, c2y + y, ex + x, ey + y end
+				else
+					c2x, c2y, ex, ey = a[1], a[2], a[3], a[4]
+					if rel then c2x, c2y, ex, ey = c2x + x, c2y + y, ex + x, ey + y end
+					if lcx then
+						c1x = 2 * x - lcx
+						c1y = 2 * y - lcy
+					else
+						c1x = x
+						c1y = y
+					end
+				end
+				cur = cur or { { x, y } }
+				for k = 1, 14 do
+					local t = k / 14
+					local u = 1 - t
+					cur[#cur + 1] = {
+						u * u * u * x + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * ex,
+						u * u * u * y + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ey,
+					}
+				end
+				lcx = c2x
+				lcy = c2y
+				x = ex
+				y = ey
+			elseif up == "A" then
+				local ex = rel and x + a[6] or a[6]
+				local ey = rel and y + a[7] or a[7]
+				cur = cur or { { x, y } }
+				if a[1] > 0 then
+					sampleArc(x, y, a[1], a[4], a[5], ex, ey, cur)
+				else
+					cur[#cur + 1] = { ex, ey }
+				end
+				x = ex
+				y = ey
+				lcx = nil
+			end
+		end
+	end
+	if cur then subs[#subs + 1] = { pts = cur, closed = false } end
+	return subs
+end
+
+local Icons = {}
+
+local function drawIcon(parent, name, size, color, anchor, pos)
+	local fn = Icons[name]
+	if not fn then return nil end
+	local k = size / 24
+	local th = math.max(1.2, 2 * k)
+	local holder = new("Frame", {
+		AnchorPoint = anchor or V2(0, 0.5),
+		Position = pos or UD(0, 12, 0.5, 0),
+		Size = UO(size, size),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	local function line(x1, y1, x2, y2)
+		local dx = (x2 - x1) * k
+		local dy = (y2 - y1) * k
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len < 0.01 then return end
+		corner(new("Frame", {
+			AnchorPoint = V2(0.5, 0.5),
+			Position = UO((x1 + x2) / 2 * k, (y1 + y2) / 2 * k),
+			Size = UO(len + th, th),
+			Rotation = math.deg(math.atan2(dy, dx)),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Parent = holder,
+		}))
+	end
+	local function poly(pts, closed)
+		for i = 1, #pts - 1 do
+			line(pts[i][1], pts[i][2], pts[i + 1][1], pts[i + 1][2])
+		end
+		if closed and #pts > 2 then
+			local a = pts[#pts]
+			local b = pts[1]
+			if math.abs(a[1] - b[1]) + math.abs(a[2] - b[2]) > 0.01 then line(a[1], a[2], b[1], b[2]) end
+		end
+	end
+	local function ring(cx, cy, r)
+		local n = 40
+		local rr = r / math.cos(math.pi / n)
+		local pts = {}
+		for i = 0, n do
+			local a = i / n * 2 * math.pi
+			pts[#pts + 1] = { cx + rr * math.cos(a), cy + rr * math.sin(a) }
+		end
+		poly(pts, false)
+	end
+	local function path(str)
+		for _, sp in ipairs(parsePath(str)) do poly(sp.pts, sp.closed) end
+	end
+	fn({ path = path, ring = ring })
+	return holder
+end
+
+local function paths(list, rings)
+	return function(d)
+		for _, p in ipairs(list) do d.path(p) end
+		for _, r in ipairs(rings or {}) do d.ring(r[1], r[2], r[3]) end
+	end
+end
+
+Icons.flame = paths({ "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" })
+Icons.dumbbell = paths({ "m6.5 6.5 11 11", "m21 21-1-1", "m3 3 1 1", "m18 22 4-4", "m2 6 4-4", "m3 10 7-7", "m14 21 7-7" })
+Icons.rebirth = paths({ "M12 6h5a2 2 0 0 1 2 2v7", "m15 9-3-3 3-3", "M12 18H7a2 2 0 0 1-2-2V9", "m9 15 3 3-3 3" }, { { 5, 6, 3 }, { 19, 18, 3 } })
+Icons.checks = paths({ "m3 17 2 2 4-4", "m3 7 2 2 4-4", "M13 6h8", "M13 12h8", "M13 18h8" })
+Icons.swords = paths({ "M14.5 17.5 3 6V3h3l11.5 11.5", "M13 19l6-6", "M16 16l4 4", "M19 21l2-2", "M14.5 6.5 18 3h3v3l-3.5 3.5", "M5 14l4 4", "M7 17l-3 3", "M3 19l2 2" })
+Icons.backpack = paths({ "M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2", "M8 21v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5", "M8 10h8", "M8 18h8" })
+Icons.pin = paths({ "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" }, { { 12, 10, 3 } })
+Icons.eye = paths({ "M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" }, { { 12, 12, 3 } })
+Icons.activity = paths({ "M22 12h-4l-3 9L9 3l-3 9H2" })
+Icons.settings = paths({
+	"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
+}, { { 12, 12, 3 } })
+Icons.search = paths({ "m21 21-4.3-4.3" }, { { 11, 11, 8 } })
+
+local function drawMoon(parent, size, order)
+	local holder = new("Frame", {
+		Size = UO(size, size),
+		BackgroundTransparency = 1,
+		LayoutOrder = order or 0,
+		Parent = parent,
+	})
+	local glow = new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = US(0.5, 0.5),
+		Size = US(1, 1),
+		BackgroundColor3 = RGB(255, 30, 40),
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Parent = holder,
+	})
+	corner(glow)
+	local body = new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = US(0.5, 0.5),
+		Size = US(0.78, 0.78),
+		BackgroundColor3 = RGB(215, 26, 34),
+		BorderSizePixel = 0,
+		Parent = holder,
+	})
+	corner(body)
+	new("UIGradient", { Color = ColorSequence.new(RGB(255, 92, 88), RGB(105, 5, 12)), Rotation = 50, Parent = body })
+	stroke(body, RGB(255, 60, 60), 1, 0.5)
+	local craters = { { 0.3, 0.3, 0.22 }, { 0.62, 0.55, 0.28 }, { 0.32, 0.68, 0.16 } }
+	for _, cr in ipairs(craters) do
+		local f = new("Frame", {
+			AnchorPoint = V2(0.5, 0.5),
+			Position = US(cr[1], cr[2]),
+			Size = US(cr[3], cr[3]),
+			BackgroundColor3 = RGB(85, 3, 8),
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+			Parent = body,
+		})
+		corner(f)
+	end
+	return holder
+end
+
+local function drawHand(parent)
+	local h = new("Frame", {
+		AnchorPoint = V2(1, 0.5),
+		Position = UD(1, -14, 0.5, 0),
+		Size = UO(14, 17),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	local WHITE = RGB(252, 232, 232)
+	local function part(cx, cy, w, hh, r, rot)
+		corner(new("Frame", {
+			AnchorPoint = V2(0.5, 0.5),
+			Position = UO(cx, cy),
+			Size = UO(w, hh),
+			Rotation = rot or 0,
+			BackgroundColor3 = WHITE,
+			BorderSizePixel = 0,
+			Parent = h,
+		}), r)
+	end
+	part(5.8, 5.3, 3.1, 10.6, 1.55)
+	part(8.55, 12.8, 10.3, 8, 3.4)
+	part(10.3, 9.6, 7, 3.4, 1.7, 22)
+	part(2.4, 13.2, 6.4, 3.2, 1.6, 41)
+end
+
+local Tab = {}
+Tab.__index = Tab
+
+function Tab:_cont(h, name, isSection)
+	self.order = self.order + 1
+	local cont = new("Frame", {
+		Size = UD(1, -6, 0, h),
+		BackgroundTransparency = 1,
+		LayoutOrder = self.order,
+		Parent = self.page,
+	})
+	if h == 0 then cont.AutomaticSize = AY end
+	table.insert(self.items, { frame = cont, name = name or "", section = isSection })
+	return cont
+end
+
+local function baseRow(cont, h, name, desc, rightPad)
+	local row = new("TextButton", {
+		Size = UD(1, 0, 0, h),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.955,
+		Text = "",
+		AutoButtonColor = false,
+		Parent = cont,
+	})
+	corner(row, 6)
+	local w = -(rightPad or 70)
+	text({ Text = name, TextTruncate = TE, Position = UO(14, desc and 6 or 0), Size = UD(1, w, 0, desc and 16 or h), Parent = row })
+	if desc and desc ~= "" then
+		text({ Text = desc, TextSize = 9.5, TextColor3 = C.mut, TextTruncate = TE, Position = UO(14, 24), Size = UD(1, w, 0, 14), Parent = row })
+	end
+	row.MouseEnter:Connect(function() tw(row, 0.15, { BackgroundTransparency = 0.91 }) end)
+	row.MouseLeave:Connect(function() tw(row, 0.15, { BackgroundTransparency = 0.955 }) end)
+	return row
+end
+
+function Tab:Section(name)
+	local cont = self:_cont(32, name, true)
+	text({ Text = name, TextSize = 13, TextColor3 = C.gold, Font = BOLD, Position = UO(10, 4), Size = UD(1, -10, 1, -4), Parent = cont })
+end
+
+function Tab:Label(title, desc)
+	local cont = self:_cont(0, title)
+	local f = new("Frame", {
+		Size = US(1, 0),
+		AutomaticSize = AY,
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.955,
+		Parent = cont,
+	})
+	corner(f, 6)
+	new("UIPadding", {
+		PaddingLeft = UDim.new(0, 14),
+		PaddingRight = UDim.new(0, 14),
+		PaddingTop = UDim.new(0, 10),
+		PaddingBottom = UDim.new(0, 10),
+		Parent = f,
+	})
+	new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = LO, Parent = f })
+	local t = text({ Text = title, TextWrapped = true, Size = US(1, 0), AutomaticSize = AY, Parent = f })
+	local d = text({
+		Text = desc or "",
+		TextSize = 9.5,
+		TextColor3 = C.mut,
+		TextWrapped = true,
+		Visible = (desc or "") ~= "",
+		LayoutOrder = 1,
+		Size = US(1, 0),
+		AutomaticSize = AY,
+		Parent = f,
+	})
+	local obj = {}
+	function obj:Set(a, b)
+		if a ~= nil then t.Text = tostring(a) end
+		if b ~= nil then
+			d.Text = tostring(b)
+			d.Visible = d.Text ~= ""
+		end
+	end
+	return obj
+end
+
+function Tab:Button(name, callback, desc)
+	local h = desc and 46 or 40
+	local row = baseRow(self:_cont(h, name), h, name, desc)
+	drawHand(row)
+	row.MouseButton1Click:Connect(function()
+		if callback then task.spawn(pcall, callback) end
+	end)
+end
+
+function Tab:Toggle(name, default, callback, desc)
+	local h = desc and 46 or 40
+	local row = baseRow(self:_cont(h, name), h, name, desc)
+	local track = new("Frame", {
+		AnchorPoint = V2(1, 0.5),
+		Position = UD(1, -14, 0.5, 0),
+		Size = UO(32, 16),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.95,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	corner(track)
+	local knob = new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = UD(0, 8, 0.5, 0),
+		Size = UO(8, 8),
+		BackgroundColor3 = C.white,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = track,
+	})
+	corner(knob)
+	local obj = { Value = false }
+	function obj:Set(v, silent)
+		v = v == true
+		obj.Value = v
+		tw(track, 0.2, {
+			BackgroundColor3 = v and C.togOn or C.white,
+			BackgroundTransparency = v and 0 or 0.95,
+		})
+		tw(knob, 0.2, {
+			Position = UD(0, v and 24 or 8, 0.5, 0),
+			BackgroundColor3 = v and C.knobOn or C.white,
+		})
+		if not silent and callback then task.spawn(pcall, callback, v) end
+	end
+	function obj:Get() return obj.Value end
+	row.MouseButton1Click:Connect(function() obj:Set(not obj.Value) end)
+	if default then obj:Set(true, true) end
+	return obj
+end
+
+function Tab:Slider(name, min, max, default, callback)
+	local page = self.page
+	local cont = self:_cont(52, name)
+	local row = new("Frame", { Size = US(1, 1), BackgroundColor3 = C.white, BackgroundTransparency = 0.955, Parent = cont })
+	corner(row, 6)
+	text({ Text = name, TextTruncate = TE, Position = UO(14, 6), Size = UD(1, -90, 0, 16), Parent = row })
+	local valueLabel = text({
+		TextSize = 11,
+		TextColor3 = C.gold,
+		TextXAlignment = XR,
+		Position = UD(1, -74, 0, 6),
+		Size = UO(60, 16),
+		Parent = row,
+	})
+	local bar = new("Frame", {
+		Position = UO(14, 34),
+		Size = UD(1, -28, 0, 4),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.88,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	corner(bar)
+	local fill = new("Frame", { Size = US(0, 1), BackgroundColor3 = C.gold, BorderSizePixel = 0, Parent = bar })
+	corner(fill)
+	local knob = new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = US(0, 0.5),
+		Size = UO(10, 10),
+		BackgroundColor3 = C.knobOn,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = bar,
+	})
+	corner(knob)
+	local hit = new("TextButton", {
+		Position = UO(14, 25),
+		Size = UD(1, -28, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 3,
+		Parent = row,
+	})
+	local isInt = min % 1 == 0 and max % 1 == 0
+	local range = math.max(max - min, 0)
+	local value = math.clamp(default or min, min, max)
+	local dragging = false
+	local function render()
+		local p = range > 0 and (value - min) / range or 0
+		fill.Size = US(p, 1)
+		knob.Position = US(p, 0.5)
+		valueLabel.Text = tostring(value)
+	end
+	local function fromX(x)
+		local p = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+		local v = min + range * p
+		value = math.clamp(isInt and math.floor(v + 0.5) or math.floor(v * 100 + 0.5) / 100, min, max)
+		render()
+		if callback then task.spawn(pcall, callback, value) end
+	end
+	hit.InputBegan:Connect(function(i)
+		if PRESS[i.UserInputType] then
+			dragging = true
+			page.ScrollingEnabled = false
+			fromX(i.Position.X)
+		end
+	end)
+	connect(UIS.InputChanged, function(i)
+		if dragging and MOVE[i.UserInputType] then fromX(i.Position.X) end
+	end)
+	connect(UIS.InputEnded, function(i)
+		if PRESS[i.UserInputType] and dragging then
+			dragging = false
+			page.ScrollingEnabled = true
+		end
+	end)
+	render()
+	local obj = {}
+	function obj:Get() return value end
+	function obj:Set(v)
+		value = math.clamp(tonumber(v) or min, min, max)
+		render()
+		if callback then task.spawn(pcall, callback, value) end
+	end
+	return obj
+end
+
+function Tab:Textbox(name, placeholder, callback, default)
+	local row = baseRow(self:_cont(40, name), 40, name, nil, 150)
+	local box = new("TextBox", {
+		AnchorPoint = V2(1, 0.5),
+		Position = UD(1, -10, 0.5, 0),
+		Size = UO(130, 24),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		Text = default ~= nil and tostring(default) or "",
+		PlaceholderText = placeholder or "Enter value",
+		PlaceholderColor3 = C.mut,
+		TextColor3 = C.text,
+		Font = FONT,
+		TextSize = 10.5,
+		TextXAlignment = XL,
+		ClearTextOnFocus = false,
+		Parent = row,
+	})
+	corner(box, 6)
+	new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+	box.FocusLost:Connect(function()
+		if callback then task.spawn(pcall, callback, box.Text) end
+	end)
+	local obj = {}
+	function obj:Get() return box.Text end
+	function obj:Set(v) box.Text = tostring(v or "") end
+	return obj
+end
+
+function Tab:Dropdown(name, options, default, callback)
+	local hh = 40
+	local cont = self:_cont(hh, name)
+	local head = baseRow(cont, hh, name, nil, 180)
+	local host = self.host
+	if not options or #options == 0 then options = { "None" } end
+	local obj = { Options = options, Value = default ~= nil and default or options[1] }
+	local isOpen = false
+	local popup
+	local catcher
+	local POP_W = 150
+	local ITEM_H = 24
+	local GAP = 2
+	local MAX = 4
+	local val = text({
+		Text = tostring(obj.Value),
+		TextSize = 11,
+		TextColor3 = RGB(225, 200, 200),
+		TextTruncate = TE,
+		AnchorPoint = V2(1, 0.5),
+		Position = UD(1, -32, 0.5, 0),
+		Size = UO(120, 16),
+		TextXAlignment = XR,
+		Parent = head,
+	})
+	local arrow = text({
+		Text = "▼",
+		TextSize = 8,
+		TextColor3 = RGB(235, 205, 205),
+		AnchorPoint = V2(0.5, 0.5),
+		Position = UD(1, -18, 0.5, 0),
+		Size = UO(12, 12),
+		TextXAlignment = XC,
+		Parent = head,
+	})
+	local function close()
+		if not isOpen then return end
+		isOpen = false
+		if host.current == close then host.current = nil end
+		tw(arrow, 0.2, { Rotation = 0 })
+		local p = popup
+		local c = catcher
+		popup = nil
+		catcher = nil
+		if c then c:Destroy() end
+		if p then
+			tw(p, 0.15, { GroupTransparency = 1 })
+			task.delay(0.16, function() p:Destroy() end)
+		end
+	end
+	local function open()
+		if isOpen then return end
+		if host.current then host.current() end
+		isOpen = true
+		host.current = close
+		tw(arrow, 0.2, { Rotation = 180 })
+		catcher = new("TextButton", {
+			Size = US(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			ZIndex = 5,
+			Parent = host.frame,
+		})
+		catcher.MouseButton1Click:Connect(close)
+		local s = host.scale.Scale
+		local rel = (head.AbsolutePosition - host.frame.AbsolutePosition) / s
+		local fullH = 34 + math.min(#obj.Options, MAX) * (ITEM_H + GAP) + 4
+		local x = rel.X + head.AbsoluteSize.X / s - POP_W - 8
+		local y = math.clamp(rel.Y + 4, 4, math.max(4, host.H - fullH - 4))
+		popup = new("CanvasGroup", {
+			Position = UO(x, y + 6),
+			Size = UO(POP_W, fullH),
+			BackgroundColor3 = C.popup,
+			BackgroundTransparency = 0.03,
+			BorderSizePixel = 0,
+			GroupTransparency = 1,
+			ZIndex = 6,
+			Parent = host.frame,
+		})
+		corner(popup, 8)
+		stroke(popup, C.gold, 1, 0.7)
+		tw(popup, 0.2, { GroupTransparency = 0, Position = UO(x, y) })
+		local sb = new("Frame", {
+			Position = UO(6, 6),
+			Size = UD(1, -12, 0, 22),
+			BackgroundColor3 = C.white,
+			BackgroundTransparency = 0.92,
+			BorderSizePixel = 0,
+			Parent = popup,
+		})
+		corner(sb)
+		local box = new("TextBox", {
+			Position = UO(10, 0),
+			Size = UD(1, -30, 1, 0),
+			BackgroundTransparency = 1,
+			Text = "",
+			PlaceholderText = "search...",
+			PlaceholderColor3 = RGB(160, 110, 110),
+			TextColor3 = C.text,
+			Font = FONT,
+			TextSize = 10.5,
+			TextXAlignment = XL,
+			ClearTextOnFocus = false,
+			Parent = sb,
+		})
+		drawIcon(sb, "search", 11, C.white, V2(1, 0.5), UD(1, -8, 0.5, 0))
+		local list = new("ScrollingFrame", {
+			Position = UO(6, 32),
+			Size = UD(1, -12, 1, -36),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutomaticCanvasSize = AY,
+			CanvasSize = UD(),
+			Parent = popup,
+		})
+		styleScroll(list)
+		new("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = LO, Parent = list })
+		local function build(q)
+			for _, c in ipairs(list:GetChildren()) do
+				if c:IsA("TextButton") then c:Destroy() end
+			end
+			local n = 0
+			for i, opt in ipairs(obj.Options) do
+				local str = tostring(opt)
+				if q == "" or str:lower():find(q, 1, true) then
+					n = n + 1
+					local sel = opt == obj.Value
+					local b = new("TextButton", {
+						Size = UD(1, -7, 0, ITEM_H),
+						BackgroundColor3 = C.white,
+						BackgroundTransparency = sel and 0.3 or 1,
+						Text = "",
+						AutoButtonColor = false,
+						LayoutOrder = i,
+						Parent = list,
+					})
+					corner(b, 5)
+					if sel then
+						new("UIGradient", { Color = ColorSequence.new(C.gold2, RGB(42, 8, 10)), Parent = b })
+					else
+						b.MouseEnter:Connect(function() tw(b, 0.12, { BackgroundTransparency = 0.93 }) end)
+						b.MouseLeave:Connect(function() tw(b, 0.12, { BackgroundTransparency = 1 }) end)
+					end
+					text({
+						Text = str,
+						TextSize = 10.5,
+						TextColor3 = sel and C.white or C.text,
+						TextTruncate = TE,
+						Position = UO(8, 0),
+						Size = UD(1, -12, 1, 0),
+						Parent = b,
+					})
+					b.MouseButton1Click:Connect(function()
+						obj:Set(opt)
+						close()
+					end)
+				end
+			end
+			local h = 34 + math.min(math.max(n, 1), MAX) * (ITEM_H + GAP) + 4
+			tw(popup, 0.15, { Size = UO(POP_W, h) })
+		end
+		build("")
+		box:GetPropertyChangedSignal("Text"):Connect(function() build(box.Text:lower()) end)
+	end
+	function obj:Set(v, silent)
+		obj.Value = v
+		val.Text = tostring(v)
+		if not silent and callback then task.spawn(pcall, callback, v) end
+	end
+	function obj:Get() return obj.Value end
+	function obj:SetOptions(opts, def)
+		if #opts == 0 then opts = { "None" } end
+		obj.Options = opts
+		obj.Value = def ~= nil and def or opts[1]
+		val.Text = tostring(obj.Value)
+	end
+	head.MouseButton1Click:Connect(function()
+		if isOpen then close() else open() end
+	end)
+	return obj
+end
+
+local function runLoader(parent, o, onDone)
+	local g = new("ScreenGui", {
+		Name = "BloodMoonV7Loader",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 1000,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = parent,
+	})
+	local card = new("CanvasGroup", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = UD(0.5, 0, 0.5, 26),
+		Size = UO(300, 96),
+		BackgroundColor3 = C.bg,
+		BackgroundTransparency = 0.03,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Parent = g,
+	})
+	corner(card, 12)
+	stroke(card, C.gold, 1, 0.6)
+	local cs = new("UIScale", { Scale = 0.92, Parent = card })
+	text({
+		Text = o.LoaderTitle or "BloodMoon V7 Loader",
+		Font = BOLD,
+		TextSize = 13,
+		TextColor3 = C.gold,
+		Position = UO(18, 14),
+		Size = UD(1, -36, 0, 18),
+		Parent = card,
+	})
+	local status = text({
+		Text = "Preparing library...",
+		TextSize = 10,
+		TextColor3 = C.mut,
+		TextTruncate = TE,
+		Position = UO(18, 38),
+		Size = UD(1, -90, 0, 14),
+		Parent = card,
+	})
+	local pct = text({
+		Text = "0%",
+		Font = BOLD,
+		TextSize = 10,
+		TextXAlignment = XR,
+		Position = UD(1, -68, 0, 38),
+		Size = UO(50, 14),
+		Parent = card,
+	})
+	local track = new("Frame", {
+		Position = UO(18, 64),
+		Size = UD(1, -36, 0, 6),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.9,
+		BorderSizePixel = 0,
+		Parent = card,
+	})
+	corner(track)
+	local fill = new("Frame", { Size = US(0, 1), BackgroundColor3 = C.gold, BorderSizePixel = 0, Parent = track })
+	corner(fill)
+	new("UIGradient", { Color = ColorSequence.new(C.gold2, C.gold), Parent = fill })
+	tw(card, 0.45, { GroupTransparency = 0, Position = US(0.5, 0.5) }, EQ)
+	tw(cs, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+	task.spawn(function()
+		task.wait(0.5)
+		local base = (o.LoadTime or 2.4) / 100
+		for p = 1, 100 do
+			if not g.Parent then return end
+			pct.Text = p .. "%"
+			status.Text = p < 30 and "Preparing library..."
+				or p < 90 and "Building interface..."
+				or p < 100 and "Finalizing..."
+				or "Loaded."
+			tw(fill, 0.1, { Size = US(p / 100, 1) }, Enum.EasingStyle.Linear)
+			task.wait(base * (0.4 + math.random() * 1.2))
+		end
+		task.wait(0.4)
+		if not g.Parent then return end
+		tw(card, 0.35, { GroupTransparency = 1, Position = UD(0.5, 0, 0.5, -20) }, EQ)
+		tw(cs, 0.35, { Scale = 0.95 }, EQ)
+		task.wait(0.3)
+		pcall(onDone)
+		task.wait(0.1)
+		g:Destroy()
+	end)
+	return g
+end
+
+local function createWindow(o)
+	local parent = getParent()
+	for _, p in ipairs({ parent, PG }) do
+		for _, n in ipairs({ "BloodMoonV7", "BloodMoonV7Loader", "BloodMoonBlackScreen" }) do
+			local old = p:FindFirstChild(n)
+			if old then old:Destroy() end
+		end
+	end
+
+	local gui = new("ScreenGui", {
+		Name = "BloodMoonV7",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 999,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = parent,
+	})
+
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or V2(800, 600)
+	local W = math.min(540, vp.X - 24)
+	local H = math.min(310, vp.Y - 24)
+
+	local main = new("CanvasGroup", {
+		Name = "Main",
+		AnchorPoint = V2(0.5, 0.5),
+		Position = US(0.5, 0.5),
+		Size = UO(W, H),
+		BackgroundColor3 = C.bg,
+		BackgroundTransparency = 0.06,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Visible = false,
+		Parent = gui,
+	})
+	corner(main, 12)
+	stroke(main, C.gold, 1.2, 0.55)
+	local scale = new("UIScale", { Scale = 1, Parent = main })
+	local host = { frame = main, scale = scale, H = H, current = nil }
+
+	local header = new("Frame", { Size = UD(1, 0, 0, 56), BackgroundTransparency = 1, Parent = main })
+	local logo = new("ImageLabel", {
+		Position = UO(16, 11),
+		Size = UO(34, 34),
+		BackgroundTransparency = 1,
+		Image = LOGO_FALLBACK[1],
+		Parent = header,
+	})
+	corner(logo)
+	applyLogo(logo)
+
+	local titleBox = new("Frame", {
+		Position = UO(60, 9),
+		Size = UO(0, 22),
+		AutomaticSize = AX,
+		BackgroundTransparency = 1,
+		Parent = header,
+	})
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = LO,
+		Parent = titleBox,
+	})
+	drawMoon(titleBox, 20, 1)
+	text({
+		Text = o.Title,
+		Font = BOLD,
+		TextSize = 14,
+		TextColor3 = C.gold,
+		Size = UO(0, 22),
+		AutomaticSize = AX,
+		LayoutOrder = 2,
+		Parent = titleBox,
+	})
+	drawMoon(titleBox, 20, 3)
+
+	text({
+		Text = o.Subtitle,
+		TextSize = 10,
+		TextColor3 = C.mut,
+		Position = UO(62, 32),
+		Size = UD(1, -120, 0, 14),
+		Parent = header,
+	})
+
+	local pw = new("TextButton", {
+		Size = UO(30, 30),
+		AnchorPoint = V2(1, 0.5),
+		Position = UD(1, -12, 0.5, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = header,
+	})
+	local ring = new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = US(0.5, 0.5),
+		Size = UO(14, 14),
+		BackgroundTransparency = 1,
+		Parent = pw,
+	})
+	corner(ring)
+	stroke(ring, C.gold, 1.6)
+	new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = UD(0.5, 0, 0.5, -7),
+		Size = UO(5, 5),
+		BackgroundColor3 = C.bg,
+		BorderSizePixel = 0,
+		Parent = pw,
+	})
+	new("Frame", {
+		AnchorPoint = V2(0.5, 0),
+		Position = UD(0.5, 0, 0.5, -9),
+		Size = UO(2, 8),
+		BackgroundColor3 = C.gold,
+		BorderSizePixel = 0,
+		Parent = pw,
+	})
+
+	new("Frame", {
+		Position = UD(0, 0, 0, 55),
+		Size = UD(1, 0, 0, 1),
+		BackgroundColor3 = C.gold,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = main,
+	})
+
+	local function beam(y, h, mid)
+		local f = new("Frame", {
+			Name = "LightStreak",
+			Position = UD(0, 0, 0, y),
+			Size = UD(1, 0, 0, h),
+			BackgroundColor3 = C.gold,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Parent = main,
+		})
+		local gr = new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.3, 1),
+				NumberSequenceKeypoint.new(0.5, mid),
+				NumberSequenceKeypoint.new(0.7, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Offset = V2(-1, 0),
+			Parent = f,
+		})
+		TweenService:Create(gr, TweenInfo.new(1.8, ES, Enum.EasingDirection.InOut, -1, false, 0.7), { Offset = V2(1, 0) }):Play()
+	end
+	beam(55, 2, 0)
+	beam(52, 8, 0.82)
+
+	table.insert(conns, makeDrag(header, main, nil, true))
+
+	local nav = new("ScrollingFrame", {
+		Position = UO(0, 56),
+		Size = UD(0, 158, 1, -62),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AutomaticCanvasSize = AY,
+		CanvasSize = UD(),
+		Parent = main,
+	})
+	styleScroll(nav)
+	new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = LO, Parent = nav })
+	new("UIPadding", {
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 8),
+		PaddingTop = UDim.new(0, 2),
+		Parent = nav,
+	})
+
+	local content = new("Frame", {
+		Position = UO(166, 56),
+		Size = UD(1, -176, 1, -62),
+		BackgroundTransparency = 1,
+		Parent = main,
+	})
+	local top = new("Frame", { Size = UD(1, 0, 0, 34), BackgroundTransparency = 1, Parent = content })
+	local title = text({ Position = UO(12, 0), Size = UD(1, -170, 1, 0), Parent = top })
+	new("Frame", {
+		Position = UD(0, 0, 1, 0),
+		Size = UD(1, 0, 0, 1),
+		BackgroundColor3 = C.gold,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Parent = top,
+	})
+	local sbox = new("Frame", {
+		AnchorPoint = V2(1, 0.5),
+		Position = UD(1, -6, 0.5, 0),
+		Size = UO(150, 22),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.93,
+		BorderSizePixel = 0,
+		Parent = top,
+	})
+	corner(sbox)
+	local box = new("TextBox", {
+		Size = UD(1, -30, 1, 0),
+		Position = UO(12, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		PlaceholderText = "search options",
+		PlaceholderColor3 = C.mut,
+		TextColor3 = C.text,
+		Font = FONT,
+		TextSize = 10.5,
+		TextXAlignment = XL,
+		ClearTextOnFocus = false,
+		Parent = sbox,
+	})
+	drawIcon(sbox, "search", 11, C.white, V2(1, 0.5), UD(1, -9, 0.5, 0))
+
+	local pages = new("CanvasGroup", {
+		Position = UO(0, 40),
+		Size = UD(1, 0, 1, -40),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Parent = content,
+	})
+
+	local Win = { Tabs = {}, Current = nil, Gui = gui, Main = main }
+	local open = false
+	local loaded = false
+
+	local function filter()
+		local t = Win.Current
+		if not t then return end
+		local q = box.Text:lower()
+		for _, it in ipairs(t.items) do
+			it.frame.Visible = q == "" or (not it.section and it.name:lower():find(q, 1, true) ~= nil)
+		end
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(filter)
+
+	local function selectTab(t)
+		local cur = Win.Current
+		if cur == t then return end
+		if host.current then host.current() end
+		if cur then
+			cur.page.Visible = false
+			tw(cur.btn, 0.2, { BackgroundTransparency = 1 })
+			tw(cur.bar, 0.2, { Size = UO(3, 0), BackgroundTransparency = 1 })
+		end
+		Win.Current = t
+		t.page.Visible = true
+		pages.GroupTransparency = 1
+		tw(pages, 0.3, { GroupTransparency = 0 }, ES)
+		tw(t.btn, 0.2, { BackgroundTransparency = 0.8 })
+		tw(t.bar, 0.2, { Size = UO(3, 26), BackgroundTransparency = 0 })
+		title.Text = t.name .. " Options"
+		box.Text = ""
+		filter()
+	end
+
+	function Win:CreateTab(name, icon)
+		local t = setmetatable({ name = name, items = {}, order = 0, host = host }, Tab)
+		t.btn = new("TextButton", {
+			Size = UD(1, 0, 0, 40),
+			BackgroundColor3 = C.white,
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			LayoutOrder = #Win.Tabs + 1,
+			Parent = nav,
+		})
+		corner(t.btn, 8)
+		new("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, C.gold),
+				ColorSequenceKeypoint.new(0.45, RGB(120, 40, 44)),
+				ColorSequenceKeypoint.new(1, RGB(60, 12, 14)),
+			}),
+			Parent = t.btn,
+		})
+		t.bar = new("Frame", {
+			AnchorPoint = V2(0, 0.5),
+			Position = US(0, 0.5),
+			Size = UO(3, 0),
+			BackgroundColor3 = C.gold,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Parent = t.btn,
+		})
+		corner(t.bar)
+		drawIcon(t.btn, icon, 20, C.icon)
+		text({ Text = name, Position = UO(42, 0), Size = UD(1, -46, 1, 0), Parent = t.btn })
+		t.page = new("ScrollingFrame", {
+			Size = US(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutomaticCanvasSize = AY,
+			CanvasSize = UD(),
+			Visible = false,
+			Parent = pages,
+		})
+		styleScroll(t.page)
+		new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = LO, Parent = t.page })
+		new("UIPadding", {
+			PaddingTop = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+			PaddingBottom = UDim.new(0, 6),
+			Parent = t.page,
+		})
+		t.btn.MouseButton1Click:Connect(function() selectTab(t) end)
+		table.insert(Win.Tabs, t)
+		if #Win.Tabs == 1 then selectTab(t) end
+		return t
+	end
+
+	local fab = new("ImageButton", {
+		Name = "LogoButton",
+		Position = UO(14, 14),
+		Size = UO(46, 46),
+		BackgroundColor3 = C.bg,
+		Image = LOGO_FALLBACK[1],
+		ScaleType = Enum.ScaleType.Crop,
+		AutoButtonColor = false,
+		Visible = false,
+		BackgroundTransparency = 1,
+		ImageTransparency = 1,
+		Parent = gui,
+	})
+	corner(fab, 12)
+	applyLogo(fab)
+	local fabScale = new("UIScale", { Scale = 0.5, Parent = fab })
+	local fabRing = stroke(fab, C.white, 2.5, 1)
+	local fabGrad = new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, RGB(255, 35, 45)),
+			ColorSequenceKeypoint.new(0.25, RGB(115, 5, 12)),
+			ColorSequenceKeypoint.new(0.5, RGB(255, 150, 125)),
+			ColorSequenceKeypoint.new(0.75, RGB(150, 8, 18)),
+			ColorSequenceKeypoint.new(1, RGB(255, 35, 45)),
+		}),
+		Parent = fabRing,
+	})
+	connect(RunService.Heartbeat, function()
+		if fab.Visible then fabGrad.Rotation = (os.clock() * 150) % 360 end
+	end)
+
+	local gen = 0
+	function Win:Toggle(v, first)
+		if not loaded and not first then return end
+		if v == nil then v = not open end
+		if v == open and not first then return end
+		open = v
+		if host.current then host.current() end
+		gen = gen + 1
+		local me = gen
+		if v then
+			main.Visible = true
+			scale.Scale = 1
+			tw(main, 0.35, { GroupTransparency = 0 }, ES)
+		else
+			tw(main, 0.35, { GroupTransparency = 1 }, ES)
+			task.delay(0.36, function()
+				if me == gen and not open then main.Visible = false end
+			end)
+		end
+	end
+
+	function Win:Destroy()
+		for _, c in ipairs(conns) do pcall(c.Disconnect, c) end
+		table.clear(conns)
+		if Win.Loader then Win.Loader:Destroy() end
+		gui:Destroy()
+	end
+
+	local function fabBounds(x, y)
+		local c = workspace.CurrentCamera
+		local v = c and c.ViewportSize or V2(800, 600)
+		return math.clamp(x, 0, math.max(0, v.X - fab.AbsoluteSize.X)), math.clamp(y, 0, math.max(0, v.Y - fab.AbsoluteSize.Y))
+	end
+	table.insert(conns, makeDrag(fab, fab, function() Win:Toggle() end, true, fabBounds))
+
+	if o.ToggleKey then
+		connect(UIS.InputBegan, function(i, gp)
+			if not gp and i.KeyCode == o.ToggleKey then Win:Toggle() end
+		end)
+	end
+
+	local overlay = new("Frame", {
+		Size = US(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		Active = true,
+		Visible = false,
+		ZIndex = 10,
+		Parent = main,
+	})
+	local dlg = new("Frame", {
+		AnchorPoint = V2(0.5, 0.5),
+		Position = US(0.5, 0.5),
+		Size = UO(math.min(300, W - 40), 108),
+		BackgroundColor3 = RGB(28, 8, 10),
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		Parent = overlay,
+	})
+	corner(dlg, 12)
+	stroke(dlg, C.gold, 1, 0.6)
+	local dScale = new("UIScale", { Scale = 0.9, Parent = dlg })
+	text({
+		Text = 'Do you want to <font color="rgb(255,0,0)"><b>close?</b></font>',
+		RichText = true,
+		TextSize = 17,
+		TextXAlignment = XC,
+		Position = UO(0, 12),
+		Size = UD(1, 0, 0, 26),
+		Parent = dlg,
+	})
+	local idle = RGB(165, 125, 125)
+	local hover = RGB(44, 12, 14)
+	local base = RGB(26, 7, 9)
+	local function dlgBtn(label, color, xScale, xOff)
+		local holder = new("Frame", {
+			Position = UD(xScale, xOff, 1, -52),
+			Size = UD(0.5, -14, 0, 38),
+			BackgroundColor3 = base,
+			BorderSizePixel = 0,
+			Parent = dlg,
+		})
+		corner(holder, 10)
+		stroke(holder, color, 1.5)
+		local b = new("TextButton", {
+			Size = US(1, 1),
+			BackgroundTransparency = 1,
+			Text = label,
+			Font = BOLD,
+			TextSize = 13,
+			TextColor3 = idle,
+			AutoButtonColor = false,
+			Parent = holder,
+		})
+		b.MouseEnter:Connect(function()
+			tw(b, 0.15, { TextColor3 = C.white })
+			tw(holder, 0.15, { BackgroundColor3 = hover })
+		end)
+		b.MouseLeave:Connect(function()
+			tw(b, 0.15, { TextColor3 = idle })
+			tw(holder, 0.15, { BackgroundColor3 = base })
+		end)
+		return b
+	end
+	local okBtn = dlgBtn("Confirm", RGB(50, 200, 60), 0, 10)
+	local noBtn = dlgBtn("Cancel", RGB(205, 40, 40), 0.5, 4)
+
+	local dgen = 0
+	local function askClose(v)
+		dgen = dgen + 1
+		local me = dgen
+		if v then
+			if host.current then host.current() end
+			overlay.Visible = true
+			dScale.Scale = 0.9
+			tw(overlay, 0.2, { BackgroundTransparency = 0.45 })
+			tw(dScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		else
+			tw(overlay, 0.15, { BackgroundTransparency = 1 })
+			tw(dScale, 0.15, { Scale = 0.9 })
+			task.delay(0.15, function()
+				if me == dgen then overlay.Visible = false end
+			end)
+		end
+	end
+	pw.MouseButton1Click:Connect(function() askClose(true) end)
+	noBtn.MouseButton1Click:Connect(function() askClose(false) end)
+	okBtn.MouseButton1Click:Connect(function()
+		okBtn.Active = false
+		noBtn.Active = false
+		open = false
+		tw(main, 0.45, { GroupTransparency = 1 })
+		tw(scale, 0.45, { Scale = 0.94 })
+		tw(fab, 0.45, { BackgroundTransparency = 1, ImageTransparency = 1 })
+		tw(fabRing, 0.45, { Transparency = 1 })
+		task.delay(0.5, function() Win:Destroy() end)
+	end)
+
+	local function finish()
+		if not gui.Parent then return end
+		loaded = true
+		fab.Visible = true
+		tw(fab, 0.5, { BackgroundTransparency = 0, ImageTransparency = 0 })
+		tw(fabRing, 0.5, { Transparency = 0 })
+		tw(fabScale, 0.55, { Scale = 1 }, Enum.EasingStyle.Back)
+		Win:Toggle(true, true)
+	end
+
+	if o.Loader == false then
+		finish()
+	else
+		Win.Loader = runLoader(parent, o, finish)
+	end
+	return Win
+end
+
+local Win = createWindow({
+	Title = "BloodMoon V7",
+	Subtitle = "Created by: Zsad",
+	ToggleKey = Enum.KeyCode.RightShift,
+})
+
+local MainTab = Win:CreateTab("Main", "flame")
+MainTab:Section("Main")
+
+local RebirthTab = Win:CreateTab("Rebirths", "rebirth")
+RebirthTab:Section("Rebirths")
+
+local FarmTab = Win:CreateTab("Farming", "dumbbell")
+FarmTab:Section("Farming")
+
+local MiscTab = Win:CreateTab("Misc", "checks")
+MiscTab:Section("Misc")
+
+local SettingsTab = Win:CreateTab("Settings", "settings")
+SettingsTab:Section("Settings")
+
+return Win
