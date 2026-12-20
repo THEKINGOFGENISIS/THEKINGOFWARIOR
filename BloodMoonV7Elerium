@@ -1,0 +1,837 @@
+--!nonstrict
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local ContentProvider = game:GetService("ContentProvider")
+local TextService = game:GetService("TextService")
+local StarterGui = game:GetService("StarterGui")
+
+local UD = UDim2.new
+local UO = UDim2.fromOffset
+local V2 = Vector2.new
+local RGB = Color3.fromRGB
+local AY = Enum.AutomaticSize.Y
+local XL = Enum.TextXAlignment.Left
+local TE = Enum.TextTruncate.AtEnd
+local LO = Enum.SortOrder.LayoutOrder
+local SLICE = Enum.ScaleType.Slice
+
+local LP = Players.LocalPlayer
+local FIRST_NAME = (LP.DisplayName:match("^%S+") or LP.Name)
+local PG = LP:WaitForChild("PlayerGui")
+
+local FONT = Enum.Font.Garamond
+local TITLE = "BloodMoon V7"
+local GUI_NAME = "BloodMoonV7"
+local LOGO_ID = 115422820355821
+local ROUND = "rbxassetid://2851929490"
+local ROUND_BIG = "rbxassetid://2851926732"
+local ARROW = "https://www.roblox.com/Thumbs/Asset.ashx?width=420&height=420&assetId=4744658743"
+local RIPPLE = "rbxassetid://266543268"
+local ITEM_H = 22
+
+local TEXT = RGB(225, 215, 215)
+local WHITE = RGB(255, 255, 255)
+local MUTED = RGB(150, 130, 130)
+local C_WINDOW = RGB(8, 6, 6)
+local C_BAR = RGB(0, 0, 0)
+local C_TABBAR = RGB(0, 0, 0)
+local TAB_DIM = RGB(165, 150, 150)
+local C_TAB = RGB(30, 8, 10)
+local C_TAB_ON = RGB(120, 12, 22)
+local C_FIELD = RGB(20, 8, 10)
+local C_DROP = RGB(16, 8, 9)
+local C_SCROLL = RGB(200, 24, 36)
+
+local BG_ID = 75307662089631
+local BG_SHADE = 0.75
+
+local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.Touch] = true }
+local conns = {}
+local cleanups = {}
+local closeDrop
+local dead = false
+
+local function connect(signal, fn)
+	local c = signal:Connect(fn)
+	conns[#conns + 1] = c
+	return c
+end
+
+local function tw(o, t, p)
+	TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), p):Play()
+end
+
+local function new(class, props, kids)
+	local o = Instance.new(class)
+	local parent = props.Parent
+	props.Parent = nil
+	for k, v in pairs(props) do o[k] = v end
+	for _, k in ipairs(kids or {}) do k.Parent = o end
+	o.Parent = parent
+	return o
+end
+
+local function round(parent, color, transparency)
+	return new("ImageLabel", {
+		BackgroundTransparency = 1,
+		Size = UD(1, 0, 1, 0),
+		Image = ROUND,
+		ImageColor3 = color,
+		ImageTransparency = transparency or 0,
+		ScaleType = SLICE,
+		SliceCenter = Rect.new(4, 4, 4, 4),
+		Parent = parent,
+	})
+end
+
+local function textW(s, size)
+	return TextService:GetTextSize(s, size, FONT, V2(1000, 40)).X
+end
+
+local function esc(s)
+	return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+local function tracks(base, i)
+	if base.UserInputType == Enum.UserInputType.Touch then return i == base end
+	return i.UserInputType == Enum.UserInputType.MouseMovement
+end
+
+local function ripple(btn)
+	btn.ClipsDescendants = true
+	local c = new("ImageLabel", {
+		BackgroundTransparency = 1,
+		Image = RIPPLE,
+		ImageTransparency = 0.5,
+		Position = UD(0.5, 0, 0.5, 0),
+		ZIndex = 5,
+		Parent = btn,
+	})
+	local s = math.max(btn.AbsoluteSize.X, btn.AbsoluteSize.Y) * 1.5
+	tw(c, 0.5, { Size = UO(s, s), Position = UD(0.5, -s / 2, 0.5, -s / 2), ImageTransparency = 1 })
+	task.delay(0.5, function() c:Destroy() end)
+end
+
+local function getParent()
+	if gethui then
+		local ok, h = pcall(gethui)
+		if ok and h then return h end
+	end
+	if pcall(function() return CoreGui.Name end) then return CoreGui end
+	return PG
+end
+
+local roots = { getParent(), PG }
+pcall(function() roots[#roots + 1] = CoreGui end)
+for _, root in ipairs(roots) do
+	pcall(function()
+		local old = root:FindFirstChild(GUI_NAME)
+		if old then old:Destroy() end
+	end)
+end
+
+local Gui = new("ScreenGui", {
+	Name = GUI_NAME,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Global,
+	DisplayOrder = 999,
+	Parent = getParent(),
+})
+
+local Window = new("ImageLabel", {
+	Name = "Window",
+	Active = true,
+	BackgroundTransparency = 1,
+	ClipsDescendants = true,
+	Position = UO(40, 40),
+	Size = UO(470, 300),
+	Image = ROUND_BIG,
+	ImageColor3 = C_WINDOW,
+	ScaleType = SLICE,
+	SliceCenter = Rect.new(12, 12, 12, 12),
+	Parent = Gui,
+})
+
+new("Frame", {
+	Name = "BackgroundGradient",
+	BackgroundColor3 = WHITE,
+	BorderSizePixel = 0,
+	Size = UD(1, 0, 1, 0),
+	ZIndex = 1,
+	Parent = Window,
+}, {
+	new("UICorner", { CornerRadius = UDim.new(0, 12) }),
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(RGB(80, 0, 10), RGB(0, 0, 0)) }),
+})
+
+local bgImg = new("ImageLabel", {
+	Name = "BackgroundImage",
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Size = UD(1, 0, 1, 0),
+	Image = "",
+	ImageTransparency = 0,
+	ScaleType = Enum.ScaleType.Crop,
+	ZIndex = 1,
+	Parent = Window,
+}, {
+	new("UICorner", { CornerRadius = UDim.new(0, 12) }),
+})
+
+new("Frame", {
+	Name = "Shade",
+	BackgroundColor3 = RGB(0, 0, 0),
+	BackgroundTransparency = BG_SHADE,
+	BorderSizePixel = 0,
+	Size = UD(1, 0, 1, 0),
+	ZIndex = 1,
+	Parent = Window,
+}, {
+	new("UICorner", { CornerRadius = UDim.new(0, 12) }),
+})
+
+local bgToken = 0
+local function loadBackground(id)
+	bgToken += 1
+	local my = bgToken
+	task.spawn(function()
+		local urls = {
+			"rbxassetid://" .. id,
+			"rbxthumb://type=Asset&id=" .. id .. "&w=768&h=432",
+			"https://www.roblox.com/asset/?id=" .. id,
+		}
+		for _, url in ipairs(urls) do
+			if my ~= bgToken or dead then return end
+			bgImg.Image = url
+			pcall(function() ContentProvider:PreloadAsync({ bgImg }) end)
+			local t0 = tick()
+			while not bgImg.IsLoaded and tick() - t0 < 3 do task.wait(0.1) end
+			if bgImg.IsLoaded then return end
+		end
+		if my == bgToken then bgImg.Image = "" end
+	end)
+end
+
+if BG_ID ~= 0 then loadBackground(BG_ID) end
+
+local resizer = new("Frame", {
+	Name = "Resizer",
+	Active = true,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Position = UD(1, -20, 1, -20),
+	Size = UO(20, 20),
+	ZIndex = 20,
+	Parent = Window,
+})
+
+local bar = new("Frame", {
+	Name = "Bar",
+	BackgroundColor3 = C_BAR,
+	BorderSizePixel = 0,
+	Position = UO(0, 5),
+	Size = UD(1, 0, 0, 15),
+	Parent = Window,
+})
+
+local logo = new("ImageButton", {
+	Name = "Logo",
+	BackgroundTransparency = 1,
+	Position = UO(5, -2),
+	Size = UO(24, 24),
+	ZIndex = 2,
+	ScaleType = Enum.ScaleType.Fit,
+	Parent = bar,
+})
+
+local logoFallback = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UO(5, -2),
+	Size = UO(24, 24),
+	Font = FONT,
+	Text = "BM",
+	TextColor3 = RGB(220, 40, 50),
+	TextSize = 17,
+	ZIndex = 3,
+	Parent = bar,
+})
+
+local base = new("ImageLabel", {
+	BackgroundColor3 = C_BAR,
+	BorderSizePixel = 0,
+	Position = UD(0, 0, 0.8, 0),
+	Size = UD(1, 0, 0, 10),
+	Image = ROUND_BIG,
+	ImageColor3 = C_BAR,
+	ScaleType = SLICE,
+	SliceCenter = Rect.new(12, 12, 12, 12),
+	Parent = bar,
+})
+
+new("ImageLabel", {
+	BackgroundTransparency = 1,
+	Position = UO(0, -5),
+	Size = UD(1, 0, 0, 10),
+	Image = ROUND_BIG,
+	ImageColor3 = C_BAR,
+	ScaleType = SLICE,
+	SliceCenter = Rect.new(12, 12, 12, 12),
+	Parent = bar,
+})
+
+new("TextLabel", {
+	Name = "Title",
+	BackgroundTransparency = 1,
+	Position = UO(34, 3),
+	Size = UD(1, -40, 0, 20),
+	ZIndex = 3,
+	Font = FONT,
+	Text = TITLE .. " | Created by: Zsad | HELLO " .. FIRST_NAME,
+	TextColor3 = WHITE,
+	TextSize = 17,
+	TextXAlignment = XL,
+	TextTruncate = TE,
+	Parent = Window,
+})
+
+local header = new("Frame", {
+	Name = "Header",
+	Active = true,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Size = UD(1, 0, 0, 26),
+	ZIndex = 10,
+	Parent = Window,
+})
+
+local tabSelection = new("ImageLabel", {
+	Name = "TabSelection",
+	BackgroundTransparency = 1,
+	Position = UO(15, 30),
+	Size = UD(1, -30, 0, 25),
+	Image = ROUND,
+	ImageColor3 = C_TABBAR,
+	ImageTransparency = 0.6,
+	ScaleType = SLICE,
+	SliceCenter = Rect.new(4, 4, 4, 4),
+	Parent = Window,
+})
+
+local tabButtons = new("ScrollingFrame", {
+	Name = "TabButtons",
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Size = UD(1, 0, 1, 0),
+	CanvasSize = UD(),
+	AutomaticCanvasSize = Enum.AutomaticSize.X,
+	ScrollingDirection = Enum.ScrollingDirection.X,
+	ScrollBarThickness = 0,
+	Parent = tabSelection,
+}, {
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = LO, Padding = UDim.new(0, 2) }),
+})
+
+new("Frame", {
+	BackgroundColor3 = C_BAR,
+	BorderSizePixel = 0,
+	Position = UD(0, 0, 1, 0),
+	Size = UD(1, 0, 0, 2),
+	Parent = tabSelection,
+})
+
+local tabsFrame = new("Frame", {
+	Name = "Tabs",
+	BackgroundTransparency = 1,
+	Position = UO(15, 60),
+	Size = UD(1, -30, 1, -60),
+	Parent = Window,
+})
+
+task.spawn(function()
+	for _, id in ipairs({ "rbxassetid://" .. LOGO_ID, "rbxthumb://type=Asset&id=" .. LOGO_ID .. "&w=150&h=150" }) do
+		logo.Image = id
+		pcall(function() ContentProvider:PreloadAsync({ logo }) end)
+		local t0 = tick()
+		while not logo.IsLoaded and tick() - t0 < 3 do task.wait(0.1) end
+		if logo.IsLoaded then
+			logoFallback.Visible = false
+			return
+		end
+	end
+	logo.ImageTransparency = 1
+end)
+
+local minSize = V2(470, 300)
+local expanded = true
+local locked = false
+local fullH = 300
+
+local function toggleWindow()
+	if locked then return end
+	locked = true
+	if expanded then
+		fullH = Window.AbsoluteSize.Y
+		tw(Window, 0.1, { Size = UO(Window.AbsoluteSize.X, 26) })
+		base.Transparency = 1
+	else
+		tw(Window, 0.1, { Size = UO(Window.AbsoluteSize.X, fullH) })
+		base.Transparency = 0
+	end
+	expanded = not expanded
+	resizer.Active = expanded
+	task.delay(0.1, function() locked = false end)
+end
+
+local downPos, downInput, startPos, moved
+connect(header.InputBegan, function(i)
+	if not PRESS[i.UserInputType] then return end
+	downPos = V2(i.Position.X, i.Position.Y)
+	downInput = i
+	startPos = Window.Position
+	moved = false
+end)
+connect(UIS.InputChanged, function(i)
+	if not downPos or not tracks(downInput, i) then return end
+	local d = V2(i.Position.X, i.Position.Y) - downPos
+	if d.Magnitude >= 10 then moved = true end
+	if moved then
+		Window.Position = UD(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	end
+end)
+connect(UIS.InputEnded, function(i)
+	if not downPos or not PRESS[i.UserInputType] then return end
+	if downInput.UserInputType == Enum.UserInputType.Touch and i ~= downInput then return end
+	local wasMoved = moved
+	downPos = nil
+	if not wasMoved then toggleWindow() end
+end)
+
+local rzStart, rzInput, rzSize
+connect(resizer.InputBegan, function(i)
+	if not PRESS[i.UserInputType] or not expanded then return end
+	rzStart = V2(i.Position.X, i.Position.Y)
+	rzInput = i
+	rzSize = Window.AbsoluteSize
+end)
+connect(UIS.InputChanged, function(i)
+	if not rzStart or not tracks(rzInput, i) then return end
+	local d = V2(i.Position.X, i.Position.Y) - rzStart
+	Window.Size = UO(math.max(minSize.X, rzSize.X + d.X), math.max(minSize.Y, rzSize.Y + d.Y))
+end)
+connect(UIS.InputEnded, function(i)
+	if rzStart and PRESS[i.UserInputType] then rzStart = nil end
+end)
+
+connect(UIS.InputBegan, function(i, gp)
+	if gp or i.KeyCode ~= Enum.KeyCode.RightShift then return end
+	Gui.Enabled = not Gui.Enabled
+end)
+
+local Win = { Tabs = {}, Gui = Gui, Main = Window, Title = TITLE }
+local Tab = {}
+Tab.__index = Tab
+
+function Tab:_add(class, props)
+	self.n += 1
+	props.LayoutOrder = self.n
+	props.Parent = self.page
+	return new(class, props)
+end
+
+function Tab:_text(text, size, color, h)
+	return self:_add("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UD(1, -6, 0, h),
+		AutomaticSize = AY,
+		Font = FONT,
+		Text = text,
+		TextColor3 = color,
+		TextSize = size,
+		TextXAlignment = XL,
+		TextWrapped = true,
+		TextStrokeTransparency = 0.5,
+		TextStrokeColor3 = RGB(0, 0, 0),
+		ZIndex = 2,
+	})
+end
+
+function Tab:Section(name)
+	self:_text("— " .. tostring(name) .. " —", 18, RGB(214, 40, 52), 22)
+end
+
+function Tab:Label(title, desc)
+	local l = self:_text("", 17, TEXT, 20)
+	l.RichText = true
+	local t, d = tostring(title or ""), tostring(desc or "")
+	local function apply()
+		local s = esc(t)
+		if d ~= "" then
+			s ..= '\n<font size="13" color="rgb(150,130,130)">' .. esc(d) .. "</font>"
+		end
+		l.Text = s
+	end
+	apply()
+	local obj = {}
+	function obj:Set(a, b)
+		if a ~= nil then t = tostring(a) end
+		if b ~= nil then d = tostring(b) end
+		apply()
+	end
+	return obj
+end
+
+function Tab:Button(name, callback)
+	local text = tostring(name or "Button")
+	local b = self:_add("TextButton", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UO(textW(text, 17) + 15, 20),
+		ZIndex = 2,
+		Font = FONT,
+		Text = text,
+		TextColor3 = WHITE,
+		TextSize = 17,
+		AutoButtonColor = false,
+	})
+	round(b, RGB(0, 0, 0), 0.2)
+	b.MouseButton1Click:Connect(function()
+		ripple(b)
+		if callback then task.spawn(pcall, callback) end
+	end)
+end
+
+function Tab:Toggle(name, default, callback)
+	local text = tostring(name or "Toggle")
+	local obj = { Value = false }
+	local row = self:_add("TextButton", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UO(28 + textW(text, 17), 20),
+		ZIndex = 2,
+		Text = "",
+		AutoButtonColor = false,
+	})
+	local box = new("Frame", { BackgroundTransparency = 1, Size = UO(20, 20), ZIndex = 2, Parent = row })
+	round(box, RGB(0, 0, 0), 0.3)
+	local mark = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UO(20, 20),
+		ZIndex = 3,
+		Font = FONT,
+		Text = utf8.char(10003),
+		TextColor3 = RGB(235, 45, 55),
+		TextSize = 18,
+		Visible = false,
+		Parent = box,
+	})
+	new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UO(26, 0),
+		Size = UD(1, -26, 1, 0),
+		ZIndex = 3,
+		Font = FONT,
+		Text = text,
+		TextColor3 = TEXT,
+		TextSize = 17,
+		TextXAlignment = XL,
+		TextStrokeTransparency = 0.5,
+		TextStrokeColor3 = RGB(0, 0, 0),
+		Parent = row,
+	})
+	function obj:Set(v, silent)
+		obj.Value = v == true
+		mark.Visible = obj.Value
+		if not silent and callback then task.spawn(pcall, callback, obj.Value) end
+	end
+	function obj:Get() return obj.Value end
+	row.MouseButton1Click:Connect(function() obj:Set(not obj.Value) end)
+	if default then obj:Set(true, true) end
+	return obj
+end
+
+function Tab:Textbox(name, placeholder, callback, default)
+	self:_text(tostring(name or "Textbox"), 17, TEXT, 20)
+	local box = self:_add("TextBox", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UD(1, -6, 0, 20),
+		ZIndex = 2,
+		ClearTextOnFocus = false,
+		Font = FONT,
+		PlaceholderColor3 = RGB(160, 120, 124),
+		PlaceholderText = placeholder or "Enter value",
+		Text = default ~= nil and tostring(default) or "",
+		TextColor3 = TEXT,
+		TextSize = 17,
+	})
+	round(box, C_FIELD, 0.25)
+	box.FocusLost:Connect(function()
+		if callback then task.spawn(pcall, callback, box.Text) end
+	end)
+	local obj = {}
+	function obj:Get() return box.Text end
+	function obj:Set(v) box.Text = tostring(v or "") end
+	return obj
+end
+
+function Tab:Dropdown(name, options, default, callback)
+	self.hasDropdown = true
+	local label = tostring(name or "Dropdown")
+	local obj = { Options = {}, Value = nil }
+	local map = {}
+	local count = 0
+	local isOpen = false
+	local closer
+	local btn = self:_add("TextButton", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UD(1, -6, 0, 26),
+		ZIndex = 2,
+		Text = "",
+		AutoButtonColor = false,
+	})
+	round(btn, C_FIELD, 0.25)
+	local txt = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UO(10, 0),
+		Size = UD(1, -40, 1, 0),
+		ZIndex = 3,
+		Font = FONT,
+		Text = label,
+		TextColor3 = TEXT,
+		TextSize = 15,
+		TextXAlignment = XL,
+		TextTruncate = TE,
+		Parent = btn,
+	})
+	local arrow = new("ImageLabel", {
+		BackgroundTransparency = 1,
+		Position = UD(1, -24, 0.5, -8),
+		Size = UO(16, 16),
+		Rotation = -90,
+		ZIndex = 3,
+		Image = ARROW,
+		Parent = btn,
+	})
+	local box = new("ImageButton", {
+		BackgroundTransparency = 1,
+		Position = UO(0, 28),
+		Size = UD(1, 0, 0, 0),
+		ZIndex = 4,
+		Visible = false,
+		ClipsDescendants = true,
+		Image = ROUND,
+		ImageColor3 = C_DROP,
+		ScaleType = SLICE,
+		SliceCenter = Rect.new(4, 4, 4, 4),
+		Parent = btn,
+	})
+	local list = new("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UD(1, 0, 1, 0),
+		ZIndex = 4,
+		CanvasSize = UD(),
+		AutomaticCanvasSize = AY,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = C_SCROLL,
+		Parent = box,
+	}, { new("UIListLayout", { SortOrder = LO }) })
+
+	local function setOpen(v)
+		if v == isOpen then return end
+		isOpen = v
+		if v then
+			if closeDrop then closeDrop() end
+			closeDrop = closer
+			box.Visible = true
+			tw(box, 0.1, { Size = UD(1, 0, 0, math.min(count * ITEM_H, 192)) })
+			tw(arrow, 0.1, { Rotation = 90 })
+		else
+			if closeDrop == closer then closeDrop = nil end
+			tw(box, 0.1, { Size = UD(1, 0, 0, 0) })
+			tw(arrow, 0.1, { Rotation = -90 })
+			task.delay(0.12, function()
+				if not isOpen then box.Visible = false end
+			end)
+		end
+	end
+	closer = function() setOpen(false) end
+
+	local function setLabel(v)
+		txt.Text = label .. "  [ " .. tostring(v) .. " ]"
+	end
+
+	local function addItem(text)
+		local item = new("TextButton", {
+			BackgroundColor3 = C_DROP,
+			BorderSizePixel = 0,
+			Size = UD(1, -6, 0, ITEM_H),
+			ZIndex = 5,
+			AutoButtonColor = false,
+			Font = FONT,
+			Text = text,
+			TextColor3 = TEXT,
+			TextSize = 16,
+			TextXAlignment = XL,
+			TextTruncate = TE,
+			Parent = list,
+		}, { new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 6) }) })
+		item.MouseEnter:Connect(function() item.BackgroundColor3 = RGB(0, 0, 0) end)
+		item.MouseLeave:Connect(function() item.BackgroundColor3 = C_DROP end)
+		item.MouseButton1Click:Connect(function()
+			if not isOpen then return end
+			local v = map[text]
+			if v == nil then v = text end
+			obj.Value = v
+			setLabel(v)
+			setOpen(false)
+			if callback then task.spawn(pcall, callback, v) end
+		end)
+	end
+
+	local function fill(opts, def)
+		if not opts or #opts == 0 then opts = { "None" } end
+		setOpen(false)
+		for _, c in ipairs(list:GetChildren()) do
+			if c:IsA("TextButton") then c:Destroy() end
+		end
+		map = {}
+		count = #opts
+		for _, o in ipairs(opts) do
+			local s = tostring(o)
+			map[s] = o
+			addItem(s)
+		end
+		obj.Options = opts
+		obj.Value = def ~= nil and def or opts[1]
+		setLabel(obj.Value)
+	end
+
+	btn.MouseButton1Click:Connect(function() setOpen(not isOpen) end)
+	fill(options, default)
+
+	function obj:Set(v, silent)
+		obj.Value = v
+		setLabel(v)
+		if not silent and callback then task.spawn(pcall, callback, v) end
+	end
+	function obj:Get() return obj.Value end
+	function obj:SetOptions(opts, def) fill(opts, def) end
+	return obj
+end
+
+function Win:CreateTab(name)
+	local text = tostring(name or "New Tab")
+	local w = textW(text, 17) + 15
+	local btn = new("TextButton", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UO(w, 20),
+		ZIndex = 2,
+		Font = FONT,
+		Text = text,
+		TextColor3 = TAB_DIM,
+		TextSize = 17,
+		TextStrokeTransparency = 0.5,
+		TextStrokeColor3 = RGB(0, 0, 0),
+		AutoButtonColor = false,
+		Parent = tabButtons,
+	})
+	local bg = round(btn, C_TAB_ON, 1)
+	local page = new("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UD(1, 0, 1, 0),
+		CanvasSize = UD(),
+		AutomaticCanvasSize = AY,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = C_SCROLL,
+		VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+		Visible = false,
+		Parent = tabsFrame,
+	}, { new("UIListLayout", { SortOrder = LO, Padding = UDim.new(0, 5) }) })
+	local t = setmetatable({ page = page, btn = btn, bg = bg, w = w, n = 0, name = text }, Tab)
+	table.insert(Win.Tabs, t)
+	btn.MouseButton1Click:Connect(function()
+		if closeDrop then closeDrop() end
+		for _, o in ipairs(Win.Tabs) do
+			o.bg.ImageTransparency = 1
+			o.btn.TextColor3 = TAB_DIM
+			tw(o.btn, 0.1, { Size = UO(o.w, 20) })
+			o.page.Visible = false
+		end
+		tw(btn, 0.1, { Size = UO(w, 25) })
+		bg.ImageTransparency = 0.3
+		btn.TextColor3 = WHITE
+		page.Visible = true
+	end)
+	if #Win.Tabs == 1 then
+		bg.ImageTransparency = 0.3
+		btn.TextColor3 = WHITE
+		btn.Size = UO(w, 25)
+		page.Visible = true
+	end
+	task.defer(function()
+		if t.hasDropdown and not t.spacer then
+			t.spacer = new("Frame", {
+				Size = UD(1, 0, 0, 200),
+				BackgroundTransparency = 1,
+				LayoutOrder = 100000,
+				Parent = page,
+			})
+		end
+	end)
+	return t
+end
+
+function Win:SetBackground(id)
+	local n = tonumber(id)
+	if n then
+		loadBackground(n)
+	else
+		bgToken += 1
+		bgImg.Image = tostring(id or "")
+	end
+end
+
+function Win:SetShade(v)
+	local s = Window:FindFirstChild("Shade")
+	if s then s.BackgroundTransparency = math.clamp(tonumber(v) or BG_SHADE, 0, 1) end
+end
+
+function Win:Notify(text, duration)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", { Title = TITLE, Text = tostring(text), Duration = duration or 3 })
+	end)
+end
+
+function Win:OnClose(fn)
+	table.insert(cleanups, fn)
+end
+
+function Win:Alive()
+	return not dead
+end
+
+function Win:Toggle(v)
+	if v == nil then v = not Gui.Enabled end
+	Gui.Enabled = v and true or false
+end
+
+function Win:Destroy()
+	Gui:Destroy()
+end
+
+Gui.Destroying:Connect(function()
+	dead = true
+	for _, fn in ipairs(cleanups) do pcall(fn) end
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	table.clear(conns)
+end)
+
+return Win
