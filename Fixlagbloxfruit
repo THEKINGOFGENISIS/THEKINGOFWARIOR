@@ -1,0 +1,595 @@
+--!nonstrict
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local LP = Players.LocalPlayer
+local PG = LP:WaitForChild("PlayerGui")
+local TITLE = "BloodMoon V7"
+local LIB_URL = "https://raw.githubusercontent.com/THEKINGOFGENISIS/THEKINGOFWARIOR/refs/heads/main/BloodMoonV7%20LibraryFluent"
+
+local env = (getgenv and getgenv()) or _G
+if env.BloodMoonV7 then
+	pcall(function() env.BloodMoonV7:Destroy() end)
+	env.BloodMoonV7 = nil
+end
+
+local conns = {}
+local function connect(signal, fn)
+	local c = signal:Connect(fn)
+	conns[#conns + 1] = c
+	return c
+end
+
+local okLib, Win = pcall(function()
+	return loadstring(game:HttpGet(LIB_URL))()
+end)
+if not okLib or type(Win) ~= "table" then
+	pcall(function()
+		StarterGui:SetCore("SendNotification", { Title = TITLE, Text = "Failed to load UI library", Duration = 5 })
+	end)
+	return
+end
+env.BloodMoonV7 = Win
+
+for _, t in ipairs(Win.Tabs) do
+	t.btn:Destroy()
+	t.page:Destroy()
+end
+table.clear(Win.Tabs)
+Win.Current = nil
+
+local Gui = Win.Gui
+local REv = RS:FindFirstChild("rEvents") or RS:WaitForChild("rEvents", 5)
+local G = { Dead = false, Cleanups = {}, PositionLock = { Enabled = false } }
+
+Gui.Destroying:Connect(function()
+	G.Dead = true
+	if env.BloodMoonV7 == Win then env.BloodMoonV7 = nil end
+	for _, fn in ipairs(G.Cleanups) do pcall(fn) end
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	table.clear(conns)
+end)
+
+function G.Alive() return not G.Dead end
+function G.OnCleanup(fn) table.insert(G.Cleanups, fn) end
+function G.Loop(dt, fn)
+	task.spawn(function()
+		while G.Alive() do
+			pcall(fn)
+			task.wait(dt)
+		end
+	end)
+end
+function G.Runner()
+	local gen = 0
+	return function(on, body)
+		gen += 1
+		if on and body then
+			local g = gen
+			task.spawn(body, function() return gen == g and G.Alive() end)
+		end
+	end
+end
+function G.Remote(n) return REv and REv:FindFirstChild(n) end
+function G.Hum()
+	local c = LP.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+function G.GetRoot()
+	local c = LP.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+function G.Notify(t)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", { Title = TITLE, Text = t, Duration = 3 })
+	end)
+end
+function G.FormatClock(s)
+	s = math.max(0, math.floor(s or 0))
+	return string.format("%02d:%02d:%02d", math.floor(s / 3600), math.floor(s % 3600 / 60), s % 60)
+end
+
+local Killing = Win:CreateTab("Killing", "swords")
+do
+	local Following, Target, Spying = false, nil, false
+	local Dist = 4
+	local followTog, spyTog
+	local Status = Killing:Label("No target selected.")
+	local function opts()
+		local o = { "None" }
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LP then table.insert(o, p.Name) end
+		end
+		return o
+	end
+	local Selector = Killing:Dropdown("Select Target", opts(), "None", function(n)
+		Target = n ~= "None" and Players:FindFirstChild(n) or nil
+		Status:Set(Target and "Selected: " .. Target.Name or "No target selected.")
+	end)
+	local function refreshPlayers()
+		Selector:SetOptions(opts(), Target and Target.Parent and Target.Name or "None")
+	end
+	Killing:Button("Refresh Players", refreshPlayers)
+
+	local function camTo(h)
+		local cam = Workspace.CurrentCamera
+		if cam and h and cam.CameraSubject ~= h then cam.CameraSubject = h end
+	end
+	local function stopSpy()
+		Spying = false
+		camTo(G.Hum())
+	end
+	spyTog = Killing:Toggle("Spy Player", false, function(on)
+		if not on then
+			stopSpy()
+			Status:Set("Spy: OFF")
+		elseif Target and Target.Parent then
+			Spying = true
+			Status:Set("Spying: " .. Target.Name)
+		else
+			spyTog:Set(false, true)
+			Status:Set("Select a player first.")
+		end
+	end)
+	G.Loop(0.2, function()
+		if not Spying then return end
+		if not Target or not Target.Parent then
+			spyTog:Set(false, true)
+			stopSpy()
+			Status:Set("Spy: OFF (no target)")
+			return
+		end
+		local c = Target.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if h then camTo(h) end
+	end)
+	G.OnCleanup(stopSpy)
+
+	followTog = Killing:Toggle("Follow Player", false, function(on)
+		if on and Target and Target.Parent then
+			Following = true
+			Status:Set("Following: " .. Target.Name)
+		elseif on then
+			followTog:Set(false, true)
+			Status:Set("Select a player first.")
+		else
+			Following = false
+			Status:Set("Follow: OFF")
+		end
+	end)
+	local function rootOf(p)
+		local c = p and p.Character
+		return c and c:FindFirstChild("HumanoidRootPart")
+	end
+	G.Loop(0.08, function()
+		if not Following then return end
+		if not Target or not Target.Parent then
+			Following = false
+			followTog:Set(false, true)
+			Status:Set("Follow: OFF (no target)")
+			return
+		end
+		local r, t = rootOf(LP), rootOf(Target)
+		if r and t then r.CFrame = CFrame.lookAt(t.Position - t.CFrame.LookVector * Dist, t.Position) end
+	end)
+
+	connect(Players.PlayerAdded, refreshPlayers)
+	connect(Players.PlayerRemoving, function(p)
+		if Target == p then
+			Target = nil
+			Status:Set("Target left the server.")
+		end
+		task.defer(refreshPlayers)
+	end)
+end
+
+local Setting = Win:CreateTab("Setting", "settings")
+
+do
+	Setting:Section("Protection & Visuals")
+	local PL = G.PositionLock
+	local function lock()
+		local r = G.GetRoot()
+		if not PL.Enabled or not PL.CF or not r then return end
+		r.Anchored = true
+		r.CFrame = PL.CF
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
+	end
+	local function unlock()
+		local r = G.GetRoot()
+		if r then r.Anchored = false end
+		PL.CF = nil
+	end
+	Setting:Toggle("Lock Position", false, function(s)
+		PL.Enabled = s
+		local r = G.GetRoot()
+		if s and r then
+			PL.CF = r.CFrame
+			lock()
+		elseif not s then
+			unlock()
+		end
+	end)
+	Setting:Toggle("Hide Pets", false, function(s)
+		pcall(function()
+			local r = G.Remote("showPetsEvent")
+			if r then r:FireServer(s and "hidePets" or "showPets") end
+		end)
+	end)
+	local ijc = nil
+	Setting:Toggle("Infinite Jump", false, function(s)
+		if ijc then
+			ijc:Disconnect()
+			ijc = nil
+		end
+		if s then
+			ijc = UIS.JumpRequest:Connect(function()
+				local h = G.Hum()
+				if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+			end)
+		end
+	end)
+	local curTime = (Lighting.ClockTime >= 6 and Lighting.ClockTime < 18) and "Day" or "Night"
+	Setting:Dropdown("Change Time", { "Day", "Night" }, curTime, function(v)
+		Lighting.ClockTime = v == "Night" and 0 or 9
+	end)
+	local runW = G.Runner()
+	Setting:Toggle("Spin Fortune Wheel", false, function(s)
+		runW(s, function(alive)
+			while alive() do
+				pcall(function()
+					local w = G.Remote("openFortuneWheelRemote")
+					local sh = RS:FindFirstChild("shared")
+					local ca = sh and sh:FindFirstChild("catalogs")
+					local ch = ca and ca:FindFirstChild("fortuneWheelChances")
+					local fo = ch and ch:FindFirstChild("Fortune Wheel")
+					if w and fo then w:InvokeServer("openFortuneWheel", fo) end
+				end)
+				task.wait(1)
+			end
+		end)
+	end)
+	connect(LP.CharacterAdded, function(c)
+		local r = c:WaitForChild("HumanoidRootPart", 5)
+		task.wait(1)
+		if G.Alive() and PL.Enabled and r then
+			PL.CF = r.CFrame
+			lock()
+		end
+	end)
+	G.Loop(0.1, lock)
+	G.OnCleanup(function()
+		if ijc then ijc:Disconnect() end
+		if PL.Enabled then
+			PL.Enabled = false
+			unlock()
+		end
+	end)
+end
+
+do
+	local Terrain = Workspace:FindFirstChildOfClass("Terrain")
+	local Enabled = false
+	local Saved = setmetatable({}, { __mode = "k" })
+	local Tracks = setmetatable({}, { __mode = "k" })
+	local Watched = setmetatable({}, { __mode = "k" })
+	local Connections = {}
+	local savedQuality
+
+	local Effects = { "ParticleEmitter", "Trail", "Beam", "Fire", "Smoke", "Sparkles", "Highlight",
+		"PointLight", "SpotLight", "SurfaceLight", "Clouds", "PostEffect" }
+	local Visibles = { "ForceField", "SelectionBox", "SelectionSphere", "Explosion" }
+
+	local function isAny(o, list)
+		for _, c in ipairs(list) do
+			if o:IsA(c) then return true end
+		end
+		return false
+	end
+	local function set(o, prop, value)
+		pcall(function()
+			local cur = o[prop]
+			Saved[o] = Saved[o] or {}
+			if Saved[o][prop] == nil then Saved[o][prop] = cur end
+			if cur ~= value then o[prop] = value end
+		end)
+	end
+	local function lockProp(o, prop, value)
+		local first = not (Saved[o] and Saved[o][prop] ~= nil)
+		set(o, prop, value)
+		if first then
+			table.insert(Connections, o:GetPropertyChangedSignal(prop):Connect(function()
+				if Enabled and o[prop] ~= value then o[prop] = value end
+			end))
+		end
+	end
+	local function isOwn(o)
+		local c = LP.Character
+		return c ~= nil and o:IsDescendantOf(c)
+	end
+	local function freeze(track)
+		if not Enabled or Tracks[track] then return end
+		Tracks[track] = track.Speed
+		track:AdjustSpeed(0)
+	end
+	local function watch(animator)
+		if Watched[animator] or isOwn(animator) then return end
+		Watched[animator] = true
+		for _, t in ipairs(animator:GetPlayingAnimationTracks()) do freeze(t) end
+		table.insert(Connections, animator.AnimationPlayed:Connect(freeze))
+	end
+	local function optimize(o)
+		if not Enabled or o:IsDescendantOf(Gui) then return end
+		if isAny(o, Effects) then
+			lockProp(o, "Enabled", false)
+		elseif isAny(o, Visibles) then
+			lockProp(o, "Visible", false)
+		elseif o:IsA("BasePart") then
+			if not isOwn(o) and not o:IsA("PartOperation") then
+				set(o, "Material", Enum.Material.SmoothPlastic)
+				set(o, "Reflectance", 0)
+				set(o, "CastShadow", false)
+			end
+		elseif o:IsA("Decal") or o:IsA("Texture") then
+			if not isOwn(o) then set(o, "Transparency", 1) end
+		elseif o:IsA("Atmosphere") then
+			set(o, "Density", 0)
+			set(o, "Haze", 0)
+			set(o, "Glare", 0)
+		elseif o:IsA("Animator") then
+			watch(o)
+		end
+	end
+
+	local camCF
+	local function startNoShake()
+		RunService:BindToRenderStep("BM_CamSave", Enum.RenderPriority.Camera.Value, function()
+			camCF = Workspace.CurrentCamera.CFrame
+		end)
+		RunService:BindToRenderStep("BM_CamRestore", Enum.RenderPriority.Last.Value + 1, function()
+			local cam = Workspace.CurrentCamera
+			local h = G.Hum()
+			if h then h.CameraOffset = Vector3.zero end
+			if camCF and cam.CameraType == Enum.CameraType.Custom then cam.CFrame = camCF end
+		end)
+	end
+	local function stopNoShake()
+		RunService:UnbindFromRenderStep("BM_CamSave")
+		RunService:UnbindFromRenderStep("BM_CamRestore")
+		camCF = nil
+	end
+
+	local function apply()
+		if Enabled then return end
+		Enabled = true
+		pcall(function()
+			savedQuality = settings().Rendering.QualityLevel
+			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		end)
+		if setfpscap then pcall(setfpscap, 240) end
+		set(Lighting, "GlobalShadows", false)
+		set(Lighting, "FogEnd", 100000)
+		set(Lighting, "EnvironmentDiffuseScale", 0)
+		set(Lighting, "EnvironmentSpecularScale", 0)
+		if Terrain then
+			set(Terrain, "Decoration", false)
+			set(Terrain, "WaterWaveSize", 0)
+			set(Terrain, "WaterWaveSpeed", 0)
+			set(Terrain, "WaterReflectance", 0)
+		end
+		startNoShake()
+		for _, box in ipairs({ Workspace, Lighting, PG }) do
+			table.insert(Connections, box.DescendantAdded:Connect(function(o)
+				task.defer(function()
+					if o.Parent then pcall(optimize, o) end
+				end)
+			end))
+			task.spawn(function()
+				for i, o in ipairs(box:GetDescendants()) do
+					if not Enabled then return end
+					pcall(optimize, o)
+					if i % 400 == 0 then task.wait() end
+				end
+			end)
+		end
+	end
+
+	local function restore()
+		if not Enabled then return end
+		Enabled = false
+		stopNoShake()
+		for _, c in ipairs(Connections) do c:Disconnect() end
+		table.clear(Connections)
+		table.clear(Watched)
+		for o, props in pairs(Saved) do
+			for p, v in pairs(props) do
+				pcall(function() o[p] = v end)
+			end
+		end
+		table.clear(Saved)
+		for t, speed in pairs(Tracks) do
+			pcall(function() t:AdjustSpeed(speed) end)
+		end
+		table.clear(Tracks)
+		pcall(function() settings().Rendering.QualityLevel = savedQuality end)
+	end
+
+	Setting:Section("Anti Lag")
+	local fixTog = Setting:Toggle("Fix Lag", false, function(on)
+		if on then apply() else restore() end
+		G.Notify(on and "Fix Lag ON" or "Fix Lag OFF")
+	end)
+	G.OnCleanup(restore)
+	fixTog:Set(true)
+end
+
+do
+	local hidden, conn = {}, nil
+	local function hideGui(o)
+		if o:IsA("ScreenGui") and o ~= Gui and o.Name:sub(1, 11) ~= "BloodMoonV7" and o.Name ~= "TouchGui" then
+			hidden[o] = o.Enabled
+			o.Enabled = false
+		end
+	end
+	local function showAll()
+		if conn then
+			conn:Disconnect()
+			conn = nil
+		end
+		for o, s in pairs(hidden) do
+			if o.Parent then o.Enabled = s end
+		end
+		table.clear(hidden)
+	end
+	Setting:Toggle("Hide Stats", false, function(s)
+		showAll()
+		if s then
+			for _, o in ipairs(PG:GetChildren()) do hideGui(o) end
+			conn = PG.ChildAdded:Connect(hideGui)
+		end
+	end)
+	G.OnCleanup(showAll)
+
+	local hideJump = false
+	local function jump()
+		local t = PG:FindFirstChild("TouchGui")
+		local f = t and t:FindFirstChild("TouchControlFrame")
+		return f and f:FindFirstChild("JumpButton")
+	end
+	Setting:Toggle("Hide Jump", false, function(s)
+		hideJump = s
+		local b = jump()
+		if b then b.Visible = not s end
+	end)
+	G.Loop(0.2, function()
+		local b = hideJump and jump()
+		if b then b.Visible = false end
+	end)
+	G.OnCleanup(function()
+		local b = hideJump and jump()
+		hideJump = false
+		if b then b.Visible = true end
+	end)
+end
+
+do
+	Setting:Section("ESP")
+	local on = false
+	local guis = {}
+
+	local function remove(p)
+		if guis[p] then
+			guis[p].gui:Destroy()
+			guis[p] = nil
+		end
+	end
+	local function clear()
+		for p in pairs(guis) do remove(p) end
+	end
+	local function create(root)
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "BloodMoonV7_ESP"
+		gui.Size = UDim2.fromOffset(240, 90)
+		gui.AlwaysOnTop = true
+		gui.ResetOnSpawn = false
+		gui.Adornee = root
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromOffset(240, 38)
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.new(0.5, 0, 0.5, -15)
+		label.BackgroundTransparency = 1
+		label.TextStrokeTransparency = 0
+		label.TextSize = 13
+		label.Font = Enum.Font.GothamBold
+		label.Parent = gui
+
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.fromOffset(13, 13)
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.Position = UDim2.fromScale(0.5, 0.5)
+		dot.BorderSizePixel = 0
+		dot.Parent = gui
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+		gui.Parent = PG
+		return { gui = gui, label = label, dot = dot, root = root }
+	end
+
+	local function update()
+		local myRoot = G.GetRoot()
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p == LP then continue end
+			local c = p.Character
+			local root = c and c:FindFirstChild("HumanoidRootPart")
+			local h = c and c:FindFirstChildOfClass("Humanoid")
+			if not (myRoot and root and h and h.Health > 0) then
+				remove(p)
+				continue
+			end
+			local e = guis[p]
+			if not e or e.root ~= root or not e.gui.Parent then
+				remove(p)
+				e = create(root)
+				guis[p] = e
+			end
+			local m = math.floor((root.Position - myRoot.Position).Magnitude * 0.28)
+			local color = m < 250 and Color3.fromRGB(255, 50, 50)
+				or m <= 500 and Color3.fromRGB(255, 220, 0)
+				or Color3.fromRGB(50, 255, 80)
+			e.dot.BackgroundColor3 = color
+			e.label.TextColor3 = color
+			e.label.Text = (m < 250 and "⚠ " or "") .. p.Name .. " | " .. p.DisplayName .. "\n" .. m .. " m"
+		end
+	end
+
+	Setting:Toggle("ESP", false, function(s)
+		on = s
+		if not s then clear() end
+	end)
+	G.Loop(0.1, function()
+		if on then update() end
+	end)
+	connect(Players.PlayerRemoving, remove)
+	G.OnCleanup(function()
+		on = false
+		clear()
+	end)
+end
+
+do
+	Setting:Section("Anti AFK")
+	local start = tick()
+	local lbl = Setting:Label("Anti AFK Timer: 00:00:00")
+	connect(LP.Idled, function()
+		pcall(function()
+			local v = game:GetService("VirtualUser")
+			v:CaptureController()
+			v:ClickButton2(Vector2.new())
+		end)
+	end)
+	G.Loop(0.5, function() lbl:Set("Anti AFK Timer: " .. G.FormatClock(tick() - start)) end)
+
+	Setting:Section("Interface")
+	Setting:Button("Close UI (stop everything)", function() Win:Destroy() end)
+end
+
+for _, tab in ipairs({ Killing, Setting }) do
+	pcall(function()
+		local spacer = Instance.new("Frame")
+		spacer.Name = "DropdownSpacer"
+		spacer.Size = UDim2.new(1, 0, 0, 200)
+		spacer.BackgroundTransparency = 1
+		spacer.BorderSizePixel = 0
+		spacer.LayoutOrder = 100000
+		spacer.Parent = tab.page
+	end)
+end
+
+return Win
